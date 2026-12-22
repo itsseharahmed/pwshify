@@ -15,8 +15,22 @@ Import-Module pwshify
 Enable-Pwshify
 ```
 
-To have it on every time, add the last two lines to your PowerShell profile
-(`notepad $PROFILE`). Turn it off with `Disable-Pwshify`.
+This turns pwshify on for the current window only. To turn it on every time you
+open PowerShell, open your profile (a file PowerShell runs at startup):
+
+```powershell
+if (-not (Test-Path $PROFILE)) { New-Item $PROFILE -Force | Out-Null }
+notepad $PROFILE
+```
+
+Add these two lines, then save:
+
+```powershell
+Import-Module pwshify
+Enable-Pwshify
+```
+
+To turn it off, run `Disable-Pwshify`.
 
 Works in Windows PowerShell 5.1 and PowerShell 7 with PSReadLine 2.0+. It does
 not work in Command Prompt.
