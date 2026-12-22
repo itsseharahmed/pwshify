@@ -6,6 +6,8 @@ $script:Dots = '(^|/)\.{1,2}(/|$)'
 function ConvertTo-PSValue([string]$Raw) {
     if ($Raw -cmatch '^''[^'']*''$') { return $Raw }
     if ($Raw -cmatch '^"[^"$`\\]*"$') { return $Raw }
+    if ($Raw -cmatch '^"(?:[^"$`\\]|\$HOME(?![\w:]))*"$') { return $Raw }
+    if ($Raw -cmatch '^(?:~|\$HOME)(?<r>/[\w./-]*)?$') { return '"$HOME' + $Matches.r + '"' }
     if ($Raw -cmatch '^[\w./:@%+,=-]*$') { return '"' + $Raw + '"' }
     return $null
 }
@@ -23,6 +25,16 @@ function Convert-BashCommand([string]$Line, $Warnings) {
         $name = $Matches.n
         $value = ConvertTo-PSValue $Matches.v
         if ($null -ne $value) { return '$env:' + $name + ' = ' + $value }
+    }
+    if ($Line -cmatch "^\s*export\s+(?<a>[A-Za-z_]\w*=$V(?:\s+[A-Za-z_]\w*=$V)+)\s*$") {
+        $sets = @(foreach ($m in [regex]::Matches($Matches.a, "(?<n>[A-Za-z_]\w*)=(?<v>$V)")) {
+            $value = ConvertTo-PSValue $m.Groups['v'].Value
+            if ($null -eq $value) { $null } else { '$env:' + $m.Groups['n'].Value + ' = ' + $value }
+        })
+        if ($sets -notcontains $null) { return $sets -join '; ' }
+    }
+    if ($Line -cmatch '^\s*mkdir\s+-p\s+(?<t>~/[\w./-]+)\s*$') {
+        return 'New-Item -ItemType Directory -Force ' + $Matches.t + ' | Out-Null'
     }
     if ($Line -cmatch '^\s*unset\s+(?<n>[A-Za-z_]\w*)\s*$') { return 'Remove-Item Env:' + $Matches.n }
     if ($Line -cmatch '^\s*(?:source|\.)\s+(?<p>[\w.][\w./-]*)/bin/activate\s*$') {
@@ -88,28 +100,48 @@ function Convert-BashCommand([string]$Line, $Warnings) {
     if ($Line -notmatch '[''"]') { $Line = $Line -replace '>\s*/dev/null', '>$$null' }
     if ($Line -cmatch '^\s*(export\s|source\s|rm\s+-r?f|[A-Za-z_]\w*=\S)') {
         $Warnings.Add('looks like bash, but not safe to convert, so left as is')
-    } elseif ($Line -cmatch '^\s*(?<t>sudo|apt|apt-get|brew|chmod|chown|sed|awk|grep|touch|which|unset|ln|xargs|head|tail)\s') {
+    } elseif ($Line -cmatch '^\s*(?<t>sudo|apt|apt-get|brew|chmod|chown|sed|awk|grep|touch|which|unset|ln|xargs|head|tail|wget|eval|read|ulimit|dnf|pacman|yay|systemctl)\s') {
         $Warnings.Add($Matches.t + ' may not work in PowerShell, so left as is')
     }
     return $Line
 }
 
-function Convert-BashLine([string]$Line, $Warnings) {
+function Convert-RawLine([string]$Line, $Warnings) {
     if ($Line -match '^\s*#') { return $Line }
-    $Line = $Line -replace '^\s*\$\s+(?=[A-Za-z./])', ''
-    if ($Line -cmatch '\|\s*(?:sudo\s+)?(?:ba|z)?sh\b') {
-        $Warnings.Add('this runs a script straight from the internet, so left as is')
-        return $Line
+    $original = $Line
+    $note = ''
+    if ($Line -match '^(?<c>(?:[^''"#]|''[^'']*''|"[^"]*"|(?<=\S)#)*?)(?<n>\s+#.*)$') {
+        $note = $Matches.n
+        $Line = $Matches.c
     }
+    $bare = $Line -replace '''[^'']*''|"[^"]*"', ''
+    $why = if ($bare -match '[''"]') { 'this command continues on the next line, so left as is' }
+        elseif ($bare -cmatch '\|\s*(?:sudo\s+)?(?:ba|z)?sh\b|<\(') { 'this may run a script straight from the internet, so left as is' }
+        elseif ($bare -match '<(?=\S)[^<>|&]*\S>') { 'replace the <...> parts first' }
+        elseif ($bare -match '<') { 'PowerShell does not support < input, so left as is' }
+        elseif ($bare -match '(^|&&|;)\s*\[\[?\s') { 'this is a bash check, so left as is' }
+    if ($why) { $Warnings.Add($why); return $original }
+
+    $Line = $Line -replace '^\s*\$\s+(?=[A-Za-z./])', ''
     $parts = @([regex]::Split($Line, $Chain) | ForEach-Object { $_.Trim() })
-    if ($parts.Count -eq 1) { return Convert-BashCommand $Line $Warnings }
-    if ($parts -contains '') { return $Line }
+    if ($parts.Count -eq 1) { return (Convert-BashCommand $Line $Warnings) + $note }
+    if ($parts -contains '') { return $original }
     $done = @(foreach ($part in $parts) { Convert-BashCommand $part $Warnings })
+    if ($done -cmatch '^(sudo|apt|apt-get|brew)\s|^rm\s+-\w*f') { return $original }
     $same = ($done -join "`n") -ceq ($parts -join "`n")
-    if ($same -and $PSVersionTable.PSVersion.Major -ge 7) { return $Line }
+    if ($same -and $PSVersionTable.PSVersion.Major -ge 7) { return $Line + $note }
     $out = $done[-1]
     for ($i = $done.Count - 2; $i -ge 0; $i--) { $out = $done[$i] + '; if ($?) { ' + $out + ' }' }
-    return $out
+    return $out + $note
+}
+function Convert-BashLine([string]$Line, $Warnings) {
+    $out = Convert-RawLine $Line $Warnings
+    if ($out -ceq $Line) { return $Line }
+    $tokens = $null; $problems = $null
+    [void][System.Management.Automation.Language.Parser]::ParseInput($out, [ref]$tokens, [ref]$problems)
+    if ($problems.Count -eq 0) { return $out }
+    $Warnings.Add('could not convert this safely, so left as is')
+    return $Line
 }
 function ConvertFrom-Bash {
     [CmdletBinding()]
@@ -149,8 +181,8 @@ function Get-EnterAction([string]$Line, [double]$MsSincePause) {
     }
     $r = ConvertFrom-Bash $Line
     if (-not $r.Changed) {
-        $known = $first -ne 'rm' -and (Get-Command $first -ErrorAction Ignore)
-        if (-not $r.Warnings -or $known -or $Line -match '# pwshify:') {
+        $known = $first -ne 'rm' -and -not ($r.Warnings -match 'replace the|< input|bash check|internet') -and (Get-Command $first -ErrorAction Ignore)
+        if (-not $r.Warnings -or $known -or $Line -match '# pwshify:|<#' -or $r.Warnings -match 'continues on') {
             return @{ Action = 'Accept' }
         }
     }
@@ -198,5 +230,8 @@ function Disable-Pwshify {
 }
 
 Export-ModuleMember -Function ConvertFrom-Bash, Enable-Pwshify, Disable-Pwshify
+
+
+
 
 

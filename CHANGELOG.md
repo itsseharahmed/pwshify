@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+- Check every conversion and leave the command alone if the result is not valid PowerShell
+- Handle trailing comments, `export A=1 B=2`, `$HOME` and `~/` paths
+- Pause on placeholders like `<your-url>`, `<` input, bash checks and piped install scripts
+- Fix bad conversions found by testing on 199 real READMEs
 ## 0.3.0
 
 - Convert `&&` chains and common file, search and Python commands
@@ -15,4 +21,5 @@
 
 - Convert line breaks, export, source, inline variables and rm -rf
 - Alt+V to paste as PowerShell
+
 

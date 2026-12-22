@@ -81,8 +81,18 @@ and what you expected.
 | `curl ... \| sh` | Never converted |
 
 Works in Windows PowerShell 5.1 and PowerShell 7, not Command Prompt.
+## Tested on real READMEs
+
+I tested pwshify on 2,520 commands from 199 popular GitHub repos, in two rounds.
+Round one found 15 bad conversions, which I fixed. Round two used new repos, and
+5 of 153 conversions were still not valid PowerShell.
+
+So pwshify now checks its own output. If the result is not valid PowerShell, it
+leaves your command alone and warns you. Valid does not always mean it does the
+same thing, so read the result before you press Enter again.
 ## License
 
 MIT
+
 
 

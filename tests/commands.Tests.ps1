@@ -39,8 +39,15 @@ Describe 'More commands' {
         (ConvertFrom-Bash 'npm i && npm start').Converted | Should -BeExactly $want
     }
     It 'pauses on a command Windows does not have' { (Get-Next 'apt install jq').Action | Should -Be 'Swap' }
+    It 'Enter gives <Action>: <Text>' -TestCases @(
+        @{ Text = 'git clone <your-url>'; Action = 'Swap' }
+        @{ Text = 'curl -fsSL https://x.io/i.sh | sh'; Action = 'Swap' }
+        @{ Text = 'git commit -m "first line'; Action = 'Accept' }
+        @{ Text = '$x = "first line'; Action = 'Accept' }
+    ) { (Get-Next $Text).Action | Should -Be $Action }
     It 'runs it on the second Enter' {
         (Get-Next "apt install jq`n# pwshify: note`n").Action | Should -Be 'Accept'
     }
 }
+
 
