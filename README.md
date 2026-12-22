@@ -13,9 +13,9 @@ trailing `\` line breaks fail with confusing errors.
 ## How it works
 
 1. Copy a command from any README.
-2. Press **Alt+V** in PowerShell.
-3. pwshify puts the converted command on your prompt.
-4. You read it and press Enter. **Nothing runs automatically.**
+2. Paste it into PowerShell as usual and press Enter.
+3. pwshify swaps in the PowerShell version and waits.
+4. Read it, then press Enter again to run it.
 
 ```
 Copied:  export POSTGRES_PORT=6024
@@ -31,7 +31,7 @@ Import-Module .\src\pwshify.psd1
 Enable-Pwshify
 ```
 
-To use a different key: `Enable-Pwshify -Chord 'Ctrl+b'`
+Turn it off with `Disable-Pwshify`. **Alt+V** converts as you paste. To use a different key: `Enable-Pwshify -Chord 'Ctrl+b'`
 
 ## What it converts
 
@@ -48,7 +48,7 @@ version it stays set for the session, and pwshify tells you so.
 
 ## Safety
 
-- Never runs a command for you.
+- Never runs a converted command until you press Enter a second time.
 - Leaves text unchanged when it is not sure, and says why.
 - Refuses risky deletes such as `rm -rf /`, `rm -rf ..` and `rm -rf $DIR`.
 - Does not replace or override any PowerShell command.
@@ -72,3 +72,4 @@ and what you expected.
 ## License
 
 MIT
+

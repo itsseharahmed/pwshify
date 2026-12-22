@@ -51,6 +51,9 @@ function ConvertFrom-Bash {
     process {
         $warnings = New-Object System.Collections.Generic.List[string]
         $clean = $Text.Trim() -replace '\r\n', "`n"
+        if ($clean -match '@[''"][ \t]*(\n|$)') {
+            return [pscustomobject]@{ Converted = $clean; Changed = $false; Warnings = @() }
+        }
         $joined = $clean -replace '[ \t]+\\\n[ \t]*', ' '
         $lines = foreach ($l in ($joined -split '\n')) { Convert-BashLine $l $warnings }
         $result = $lines -join "`n"
@@ -62,17 +65,65 @@ function ConvertFrom-Bash {
     }
 }
 
+$script:LastPause = [datetime]::MinValue
+
+function Get-ReviewText($Result) {
+    $out = $Result.Converted
+    foreach ($w in $Result.Warnings) { $out += "`n# pwshify: $w" }
+    return $out
+}
+
+function Get-EnterAction([string]$Line, [double]$MsSincePause) {
+    if ($MsSincePause -lt 500) { return @{ Action = 'NewLine' } }
+    if ([string]::IsNullOrWhiteSpace($Line)) { return @{ Action = 'Accept' } }
+    if ($Line -match '[ \t]\\\z') { return @{ Action = 'NewLine' } }
+    $first = ($Line.Trim() -split '\s+')[0]
+    if ($first -in 'export', 'source' -and (Get-Command $first -ErrorAction Ignore)) {
+        return @{ Action = 'Accept' }
+    }
+    $r = ConvertFrom-Bash $Line
+    if (-not $r.Changed) { return @{ Action = 'Accept' } }
+    return @{ Action = 'Swap'; Text = (Get-ReviewText $r) + "`n" }
+}
+
 function Enable-Pwshify {
     [CmdletBinding()]
-    param([string]$Chord = 'Alt+v')
+    param([string]$Chord = 'Alt+v', [switch]$PasteKeyOnly)
+
     Set-PSReadLineKeyHandler -Chord $Chord -BriefDescription 'Pwshify' -Description 'Paste bash as PowerShell' -ScriptBlock {
         $text = Get-Clipboard -Raw
         if ([string]::IsNullOrWhiteSpace($text)) { return }
-        $r = ConvertFrom-Bash $text
-        $out = $r.Converted
-        foreach ($w in $r.Warnings) { $out += "`n# pwshify: $w" }
-        [Microsoft.PowerShell.PSConsoleReadLine]::Insert($out)
+        [Microsoft.PowerShell.PSConsoleReadLine]::Insert((Get-ReviewText (ConvertFrom-Bash $text)))
+    }
+    if ($PasteKeyOnly) { return }
+
+    Set-PSReadLineKeyHandler -Chord Enter -BriefDescription 'PwshifyEnter' -Description 'Convert bash before running' -ScriptBlock {
+        $line = $null; $cursor = $null
+        [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$cursor)
+        try {
+            $next = Get-EnterAction $line ([datetime]::Now - $script:LastPause).TotalMilliseconds
+        } catch {
+            $next = @{ Action = 'Accept' }
+        }
+        if ($next.Action -eq 'Accept') {
+            [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine()
+            return
+        }
+        if ($next.Action -eq 'Swap') {
+            [Microsoft.PowerShell.PSConsoleReadLine]::Replace(0, $line.Length, $next.Text)
+            [Microsoft.PowerShell.PSConsoleReadLine]::SetCursorPosition($next.Text.Length)
+        } else {
+            [Microsoft.PowerShell.PSConsoleReadLine]::AddLine()
+        }
+        $script:LastPause = [datetime]::Now
     }
 }
 
-Export-ModuleMember -Function ConvertFrom-Bash, Enable-Pwshify
+function Disable-Pwshify {
+    [CmdletBinding()]
+    param([string]$Chord = 'Alt+v')
+    Remove-PSReadLineKeyHandler -Chord $Chord
+    Set-PSReadLineKeyHandler -Chord Enter -Function AcceptLine
+}
+
+Export-ModuleMember -Function ConvertFrom-Bash, Enable-Pwshify, Disable-Pwshify
