@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- Convert `&&` chains and common file, search and Python commands
+- Pause with a note on commands that may not work in PowerShell
+- Leave `curl ... | sh` alone
 ## 0.2.0
 
 - Convert bash when you press Enter, then wait for a second Enter
@@ -10,3 +15,4 @@
 
 - Convert line breaks, export, source, inline variables and rm -rf
 - Alt+V to paste as PowerShell
+

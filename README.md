@@ -69,7 +69,21 @@ scripts, use WSL, Git Bash or [PsBash](https://github.com/standardbeagle/ps-bash
 Found a command that converts badly? Open an issue with the original command
 and what you expected.
 
+## Also converts (0.3.0)
+
+| Bash | What pwshify does |
+|---|---|
+| `a && b` | Runs `b` only if `a` worked, including on 5.1 |
+| `mkdir -p`, `touch`, `cp -r`, `rm -f` | Uses the PowerShell version |
+| `ls -la`, `head -n`, `tail -n`, `tail -f` | Uses the PowerShell version |
+| `which`, `unset`, `\| grep word` | Uses the PowerShell version |
+| `python3`, `pip3`, `curl` | `python`, `pip`, `curl.exe` |
+| `$ npm install` | Removes the copied `$` |
+| `curl ... \| sh` | Never converted |
+
+Works in Windows PowerShell 5.1 and PowerShell 7, not Command Prompt.
 ## License
 
 MIT
+
 

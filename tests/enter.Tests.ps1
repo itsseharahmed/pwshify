@@ -13,7 +13,7 @@ Describe 'Enter key' {
         @{ Line = "`$env:A = `"1`"`n"; Ms = 9999; Action = 'Accept' }
         @{ Line = 'docker run \'; Ms = 9999; Action = 'NewLine' }
         @{ Line = "dir \`n"; Ms = 9999; Action = 'Accept' }
-        @{ Line = 'rm -rf /'; Ms = 9999; Action = 'Accept' }
+        @{ Line = 'rm -rf /'; Ms = 9999; Action = 'Swap' }
         @{ Line = "@'`nexport A=1`n'@"; Ms = 9999; Action = 'Accept' }
         @{ Line = 'Remove-Item -Recurse -Force build'; Ms = 50; Action = 'NewLine' }
     ) { (Get-Next $Line $Ms).Action | Should -Be $Action }
@@ -22,3 +22,4 @@ Describe 'Enter key' {
         (Get-Next 'rm -rf build' 9999).Text | Should -Match 'permanently deletes'
     }
 }
+
