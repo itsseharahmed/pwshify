@@ -45,9 +45,14 @@ Describe 'More commands' {
         @{ Text = 'git commit -m "first line'; Action = 'Accept' }
         @{ Text = '$x = "first line'; Action = 'Accept' }
     ) { (Get-Next $Text).Action | Should -Be $Action }
+    It 'exports all three commands' {
+        $names = (Get-Command -Module pwshify).Name | Sort-Object
+        $names -join ',' | Should -Be 'ConvertFrom-Bash,Disable-Pwshify,Enable-Pwshify'
+    }
     It 'runs it on the second Enter' {
         (Get-Next "apt install jq`n# pwshify: note`n").Action | Should -Be 'Accept'
     }
 }
+
 
 

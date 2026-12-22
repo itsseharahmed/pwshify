@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2
+
+- Fix `Disable-Pwshify` not being available
+
 ## 0.4.1
 
 - Check every conversion and leave the command alone if the result is not valid PowerShell
@@ -21,5 +25,6 @@
 
 - Convert line breaks, export, source, inline variables and rm -rf
 - Alt+V to paste as PowerShell
+
 
 
