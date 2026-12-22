@@ -7,6 +7,8 @@ You paste:    export POSTGRES_PORT=6024
 You get:      $env:POSTGRES_PORT = "6024"
 ```
 
+![Pasting bash into PowerShell with pwshify](docs/demo.gif)
+
 ## Install
 
 ```powershell
